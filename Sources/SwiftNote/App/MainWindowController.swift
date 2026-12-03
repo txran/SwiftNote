@@ -49,8 +49,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private func buildContent() {
         guard let content = window?.contentView else { return }
-        content.wantsLayer = true
-        content.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        // 底色交给跟随外观的底层视图：直接写 content.layer.backgroundColor 的话，
+        // 系统切深浅色后仍是旧色（动态色写进 CALayer 只解析一次）
+        content.installAppearanceBackground(.windowBackgroundColor)
 
         tabBar.maxTabRows = AppSettings.shared.maxTabRows
         tabBar.minTabWidth = AppSettings.shared.minTabWidth
@@ -894,6 +895,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// 调试：应用内自绘快照（排除窗口服务器缓存干扰）
+    /// 无头核对：运行时切深浅色后，各处图层底色是否真的跟着换了
+    func appearanceDiagnostics() -> String {
+        func hex(_ color: NSColor?) -> String {
+            guard let c = color?.usingColorSpace(.sRGB) else { return "nil" }
+            return String(format: "#%02X%02X%02X",
+                          Int(round(c.redComponent * 255)),
+                          Int(round(c.greenComponent * 255)),
+                          Int(round(c.blueComponent * 255)))
+        }
+        func layerColor(_ view: NSView?) -> String {
+            guard let cg = view?.layer?.backgroundColor else { return "nil" }
+            return hex(NSColor(cgColor: cg))
+        }
+        return "外观=\(window?.effectiveAppearance.name.rawValue ?? "-")"
+            + " 标签栏=\(layerColor(tabBar))"
+            + " 状态栏=\(layerColor(statusBar))"
+            + " 窗口底=\(layerColor(window?.contentView?.subviews.first))"
+    }
+
     func scheduleDebugSnapshot() {
         guard let path = ProcessInfo.processInfo.environment["SWIFTNOTE_SNAPSHOT"] else { return }
         let delay = Double(ProcessInfo.processInfo.environment["SWIFTNOTE_SNAPSHOT_DELAY"] ?? "1.5") ?? 1.5

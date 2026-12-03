@@ -31,7 +31,7 @@ final class StatusBarView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        setDynamicLayerBackground(.controlBackgroundColor)
 
         let small = NSFont.systemFont(ofSize: 11)
         for label in [pathLabel, messageLabel, positionLabel, readOnlyLabel] {
@@ -64,6 +64,12 @@ final class StatusBarView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshDynamicLayerBackgrounds()
+        needsDisplay = true
     }
 
     @objc private func encodingTapped() { onEncodingClick?(encodingButton) }

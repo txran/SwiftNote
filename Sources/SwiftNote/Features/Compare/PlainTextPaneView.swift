@@ -95,6 +95,13 @@ final class PlainTextPaneView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// 画布按当前外观现取色，外观一变必须重绘，否则停在旧主题的底色/文字色上
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshDynamicLayerBackgrounds()
+        needsDisplayRecursively()
+    }
+
     private func setup() {
         // NSView 默认不裁剪子视图：canvas 一旦画到 bounds 之外，会盖住标签栏/状态栏。
         // 这里显式开图层并裁剪（TextKit 侧也有同样要求，见设计说明书 D-24）。

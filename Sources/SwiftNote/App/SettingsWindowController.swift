@@ -76,8 +76,7 @@ final class SettingsWindowController: NSWindowController {
 
     private func buildContent() {
         guard let content = window?.contentView else { return }
-        content.wantsLayer = true
-        content.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        content.installAppearanceBackground(.windowBackgroundColor)
 
         paneSelector.segmentCount = 2
         paneSelector.setLabel("通用", forSegment: 0)

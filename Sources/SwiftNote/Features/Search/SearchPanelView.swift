@@ -72,11 +72,17 @@ final class SearchPanelView: NSView, NSSearchFieldDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshDynamicLayerBackgrounds()
+        needsDisplay = true
+    }
+
     override var isFlipped: Bool { true }
 
     private func setup() {
         wantsLayer = true
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        setDynamicLayerBackground(.controlBackgroundColor)
 
         searchField.placeholderString = "查找"
         searchField.font = .systemFont(ofSize: 12)

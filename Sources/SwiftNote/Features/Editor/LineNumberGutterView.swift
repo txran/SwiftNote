@@ -27,6 +27,12 @@ final class LineNumberGutterView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// 行号栏按 appearance 现算固定 RGB，图层缓存不会自己更新
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     func updateWidth(lineCount: Int) {
         // 按最大行号的实际字宽算，比「位数 × 7」更贴近真实排版
         let widest = NSAttributedString(string: String(max(1, lineCount)),

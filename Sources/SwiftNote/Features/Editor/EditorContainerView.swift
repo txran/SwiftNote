@@ -134,6 +134,15 @@ final class EditorContainerView: NSView, NSTextViewDelegate, NSMenuDelegate, NSM
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// 系统切深浅色：当前行色带按 appearance 现算（见 refreshCurrentLineHighlight），
+    /// 正文与高亮色存在 textStorage 里的是动态色对象，重绘时按新外观解析
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshDynamicLayerBackgrounds()
+        needsDisplayRecursively()
+        refreshCurrentLineHighlight()
+    }
+
     var shouldHighlight: Bool {
         // 只读不代表「不值得高亮」：阈值调低后一份 1.7MB 的配置仍是只读，
         // 用户恰恰更需要看清结构。开销只跟体积挂钩

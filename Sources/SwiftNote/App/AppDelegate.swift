@@ -12,6 +12,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let style = ProcessInfo.processInfo.environment["SWIFTNOTE_APPEARANCE"] {
             NSApp.appearance = NSAppearance(named: style == "dark" ? .darkAqua : .aqua)
         }
+        // 无头复现「白天转暗夜」：启动先设成相反外观，2 秒后切到目标。
+        // 启动即暗色是测不出问题的 —— 动态色写进 CALayer 时解析出来的就是暗色
+        if let target = ProcessInfo.processInfo.environment["SWIFTNOTE_APPEARANCE_SWITCH"] {
+            let to: NSAppearance.Name = target == "dark" ? .darkAqua : .aqua
+            NSApp.appearance = NSAppearance(named: to == .darkAqua ? .aqua : .darkAqua)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                NSApp.appearance = NSAppearance(named: to)
+                AppLogger.info("APPEARANCE 已切换到 \(target)：\(self?.windowController?.appearanceDiagnostics() ?? "无窗口")")
+            }
+        }
         MainMenuBuilder.install()
 
         // 快捷键改动后重建菜单（NSMenuItem 的键位是拷贝进去的，改设置不会自动生效）

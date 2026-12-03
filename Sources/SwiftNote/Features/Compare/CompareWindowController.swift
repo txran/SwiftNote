@@ -71,11 +71,8 @@ final class CompareWindowController: NSWindowController, NSWindowDelegate {
 
     private func buildContent() {
         guard let content = window?.contentView else { return }
-        content.wantsLayer = true
-        content.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-
-        headerView.wantsLayer = true
-        headerView.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        content.installAppearanceBackground(.windowBackgroundColor)
+        headerView.installAppearanceBackground(.windowBackgroundColor)
         content.addSubview(headerView)
 
         configurePopup(leftPopup)

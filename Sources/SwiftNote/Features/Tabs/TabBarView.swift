@@ -71,13 +71,13 @@ final class TabBarView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        setDynamicLayerBackground(.controlBackgroundColor)
 
         overflowBadge.font = .systemFont(ofSize: 10.5, weight: .semibold)
         overflowBadge.textColor = .secondaryLabelColor
         overflowBadge.alignment = .center
         overflowBadge.wantsLayer = true
-        overflowBadge.layer?.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.92).cgColor
+        overflowBadge.setDynamicLayerBackground(NSColor.textBackgroundColor.withAlphaComponent(0.92))
         overflowBadge.layer?.cornerRadius = 8
         overflowBadge.isHidden = true
         addSubview(overflowBadge)
@@ -95,6 +95,13 @@ final class TabBarView: NSView {
 
     deinit {
         NotificationCenter.default.removeObserver(self)
+    }
+
+    /// 系统切深浅色：图层背景要重新解析，标签是自绘的、必须重绘（layer 缓存的是旧色像素）
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshDynamicLayerBackgrounds()
+        needsDisplayRecursively()
     }
 
     @objc private func settingsChanged(_ note: Notification) {

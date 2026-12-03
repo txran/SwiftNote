@@ -53,9 +53,15 @@ final class ComparePaneView: NSView, NSTextViewDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshDynamicLayerBackgrounds()
+        needsDisplay = true
+    }
+
     private func setup() {
         wantsLayer = true
-        layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        setDynamicLayerBackground(.textBackgroundColor)
 
         scrollView.frame = bounds
         scrollView.autoresizingMask = [.width, .height]

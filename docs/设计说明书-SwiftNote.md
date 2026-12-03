@@ -5,7 +5,7 @@
 | 项 | 内容 |
 |------|------|
 | 产品代号 | SwiftNote |
-| 文档版本 | v2.10 |
+| 文档版本 | v2.11 |
 | 作者 | 吴八哥（高级开发工程师 Agent） |
 | 日期 | 2026-11-20 |
 | 状态 | M1 已落地搜索替换（FR-08）、设置窗口、外部修改监视（FR-11）与双屏对比（FR-09）；v1.6 补大文件纯文本模式（百万行日志可对比），diff 引擎改行偏移 + 哈希 ID |
@@ -16,6 +16,7 @@
 
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|----------|------|
+| v2.11 | 2026-12-03 | 修「跟随系统自动变色只变了一部分」：① 新增 ADR D-48（动态色写进 CALayer 只解析一次；统一 `setDynamicLayerBackground` + `viewDidChangeEffectiveAppearance`，且解析必须在 `performAsCurrentDrawingAppearance` 里）；② 覆盖标签栏、状态栏、搜索栏、对比栏与对比窗口、设置窗口、快速打开、行号栏、大文件面板画布、当前行色带；③ 新增 `SWIFTNOTE_APPEARANCE_SWITCH=dark\|light` 无头钩子（先设相反外观再切换，复现运行中变色）与 `appearanceDiagnostics()` | 吴八哥 |
 | v2.10 | 2026-11-20 | 修只读大文件面板「右侧不显示滚动条」：① 新增 ADR D-47（画布铺进 `scrollView` 内、排在 `clipView`/系统滚动条之下，`clipView` 改透传）；② 5.5 补面板滚动条层级要求；③ 新增 `SWIFTNOTE_SCROLLER_DEBUG` / `SWIFTNOTE_SCROLLER_WHEEL` 无头钩子（打印子视图顺序与几何、滚动条风格/可见性、窗口级命中视图、滚轮后顶行与滚动条状态） | 吴八哥 |
 | v2.9 | 2026-11-20 | 大文件面板支持自动换行：① 新增 ADR D-46（视觉段布局 + 抽样估算滚动刻度 + 真实切段绘制/命中）；② 5.5 补折行行为（行号只标首段、开关不再置灰）；③ 4.4 说明 `wrapLines` 三种视图都生效；④ 修同一行内选区的复制会重复拼接的老 bug | 吴八哥 |
 | v2.8 | 2026-11-20 | 只读文档也要能选中 / 折行：① 新增 ADR D-45（用户阈值只管只读，进不进 TextKit 由 10MB 硬上限固定）；② 4.4 补「阈值与面板解耦」并说明两个上限取小；③ 5.5 大文件面板补「拖选任意范围 + 复制 + 命中测试互逆」与「换行开关置灰」；④ 只读文档恢复语法高亮与当前行色带 | 吴八哥 |
@@ -233,6 +234,7 @@ SwiftNote/
 | D-45 | **只读阈值只决定「能否编辑」，不决定走不走 TextKit**：另立固定 10MB 硬上限（`EditorDocument.plainTextHardLimitBytes`），`prefersPlainText` 只看它；只读判定取 `min(用户阈值, 硬上限)` | ① 两者的代价完全不同：只读是「不能改」，纯文本面板是「不能选中、不能复制、不能折行、没有高亮」。混成一个开关的后果是阈值调到 1MB 后，1.7MB 的配置文件变成 `less` 面板，用户连内容都复制不出来。② 上限必须硬编码：TextKit 的装载时间跟「一行有多长」强相关（3MB 单行 JSON 卡死、4.6MB 多行 13ms），用户把阈值调到 2GB 并不代表 `NSTextView` 能装下 2GB。③ 只读文档也要高亮与当前行色带——它们原来挂在 `!isReadOnly` 上，本质是借「只读」当「大文件」的代理，解耦后按体积判断即可 | ① 8~10MB 之间的文件会以只读 TextKit 打开，装载 0.4~1s，比面板的即开即用慢；② 阈值语义变了，设置窗口的文案得说清「只决定只读」；③ 面板当时不能折行，只能靠置灰开关说明（v2.9 已补上，见 D-46） |
 | D-46 | 纯文本面板自己实现折行：按可用宽度把逻辑行切「视觉段」，**滚动范围与位置用抽样平均段数换算、绘制与命中用真实切段** | ① 面板不能进 TextKit，折行没有现成排版可用；② 预扫全文算精确视觉行前缀和不可行：逐行测宽 15 万行要 1.2s（中文 5s），200MB 文件是分钟级；③ 但滚动刻度是唯一能容忍误差的地方（大文件不靠滚动条精确定位），内容连续与点选准确才是硬要求——所以只让换算用估算，绘制/命中一律从视口顶行按真实段高累加，两者共用同一套起点公式 | ① 滚动条位置与实际内容不是严格线性（混合行宽时中段略有漂移），滚到底是靠末行钳制；② 窗口宽度变化要重估段数（`layout` 里按顶行锚点重排），极宽→极窄拖动时会有一帧抖动；③ 折行每帧要对可见行做二分测量（约 4ms/帧），关掉折行完全走原路径 |
 | D-47 | **纯文本面板的画布必须铺在 `scrollView` 内部、并排在 `clipView` 与系统滚动条之下**，`clipView` 换成 `hitTest` 返回 nil 的子类保证点击仍落到画布 | ① 原实现把画布当面板的直接子视图盖在 `scrollView` 之上，而画布宽度取自 `contentView.frame`，`layout` 时 `tile` 还没把滚动条宽度让出去（实测画布 1200pt、内容区 1185pt），于是 15pt 的滚动条被整条压住：`NSScroller.isHidden=false`、`alpha=1`，但一个像素都上不了屏；② 只把画布宽度改小治标不治本——overlay 风格（macOS 默认「滚动时显示」）下滚动条是浮在内容之上的，没有可让的宽度；③ 画布进了 `scrollView` 就会躺在 `clipView` 底下，而 `clipView` 会吃掉命中事件，点击选中/拖选全部失效，所以必须让 `clipView` 透传 | ① 不能再用 `scrollView.drawsBackground`（`clipView` 一画底色就把画布盖成纯色块），背景改由画布自绘；② 画布 frame 仍按 `contentView.frame` 取，`tile` 之前会比内容区宽十几 pt，多出的部分被滚动条槽遮住（两种风格下都不可见），不追求数值精确；③ 滚轮仍由画布自己转发给 `scrollView`（`scrollWheel`），因为命中目标是画布而不是 `scrollView` |
+| D-48 | **动态色写进 CALayer 只解析一次**：所有图层底色统一走 `setDynamicLayerBackground(_:)`，并在 `viewDidChangeEffectiveAppearance` 里 `refreshDynamicLayerBackgrounds()` + 自绘视图 `needsDisplayRecursively()`；解析必须包在 `effectiveAppearance.performAsCurrentDrawingAppearance` 内 | ① `layer.backgroundColor = NSColor.controlBackgroundColor.cgColor` 在赋值那一刻就把动态色折算成固定 RGBA，系统白天转暗夜后标签栏/状态栏/窗口底仍是白的，而标题栏（系统绘制）已经变暗；② 即便在 `viewDidChangeEffectiveAppearance` 里重新赋值，没有外观上下文时 `.cgColor` 仍按 aqua 解析 —— 实测重新赋值后还是 `#FFFFFF`，必须 `performAsCurrentDrawingAppearance`；③ 自绘视图（标签、行号栏、面板画布）的图层缓存的是旧外观下画出的像素，光改色不重绘等于没改 | ① `viewDidChangeEffectiveAppearance` 只在该视图所在窗口外观变化时触发，未上屏的视图不触发，所以首次上色仍要在 `init` 里做；② 窗口 `contentView` 是系统实例、无法 override，改用铺满的 `AppearanceBackgroundView` 承担底色；③ 递归重绘会带上 `NSTextView`，大文件切外观需重绘一屏（可接受：正文与高亮色是动态色对象，TextKit 绘制时按新外观解析）；④ 验证必须「运行中切换」——启动即暗色测不出问题，`SWIFTNOTE_APPEARANCE_SWITCH` 会先设相反外观再切到目标 |
 
 
 
