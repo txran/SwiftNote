@@ -502,6 +502,10 @@ final class EditorContainerView: NSView, NSTextViewDelegate, NSMenuDelegate, NSM
 
     var text: String { textView.string }
 
+    /// 字符数（UTF-16）。textStorage 本来就按 UTF-16 存，取 length 是 O(1)；
+    /// 别对 `textView.string` 做 `utf16.count`——那会先把整篇转码一遍
+    var characterCount: Int { textView.textStorage?.length ?? 0 }
+
     /// 把编辑区状态回写到文档（保存 / 切标签 / 快照前调用）
     func syncToDocument() {
         document.cachedText = textView.string

@@ -48,7 +48,11 @@ public final class EditorDocument: Identifiable {
     public var scrollPosition: CGFloat
     public var cursorOffset: Int
     /// 非活动标签的内存文本（保存 / 草稿快照用；活动标签的权威文本在 NSTextView 中）
-    public var cachedText: String
+    public var cachedText: String {
+        didSet { cachedCharacterCount = cachedText.utf16.count }
+    }
+    /// `cachedText` 的字符数（UTF-16），跟着赋值算一次，状态栏取它不用再扫全文
+    public private(set) var cachedCharacterCount: Int
     /// 外部修改冲突标记（FR-11）
     public var hasExternalConflict: Bool = false
     /// 文件已被外部删除（异常 #3）
@@ -68,6 +72,7 @@ public final class EditorDocument: Identifiable {
                 hasBOM: Bool = false) {
         self.id = id
         self.fileURL = fileURL
+        self.cachedCharacterCount = text.utf16.count
         self.cachedText = text
         self.encoding = encoding
         self.syntaxMode = syntaxMode

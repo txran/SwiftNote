@@ -17,6 +17,8 @@ final class StatusBarView: NSView {
     private let lineEndingButton = NSButton(title: "LF", target: nil, action: nil)
     private let syntaxButton = NSButton(title: "JSON", target: nil, action: nil)
     private let readOnlyLabel = NSTextField(labelWithString: "")
+    /// 全文字符数：右下角常驻（换行开关左侧）
+    private let countLabel = NSTextField(labelWithString: "")
     /// 自动换行开关：右下角常驻显示当前状态，点一下切换（与「显示」菜单里那项同一份设置）
     private let wrapButton = NSButton(title: "自动换行 开", target: nil, action: nil)
 
@@ -34,13 +36,14 @@ final class StatusBarView: NSView {
         setDynamicLayerBackground(.controlBackgroundColor)
 
         let small = NSFont.systemFont(ofSize: 11)
-        for label in [pathLabel, messageLabel, positionLabel, readOnlyLabel] {
+        for label in [pathLabel, messageLabel, positionLabel, readOnlyLabel, countLabel] {
             label.font = small
             label.textColor = .secondaryLabelColor
             label.lineBreakMode = .byTruncatingMiddle
             addSubview(label)
         }
         positionLabel.alignment = .right
+        countLabel.alignment = .right
 
         for button in [encodingButton, lineEndingButton, syntaxButton, wrapButton] {
             button.isBordered = false
@@ -93,6 +96,21 @@ final class StatusBarView: NSView {
             + " · 隐藏=\(wrapButton.isHidden) · 可用=\(wrapButton.isEnabled)"
     }
 
+    /// 全文字符数（UTF-16 单元，见 `TextStatistics`）；传 nil 表示没有活动文档
+    func updateCharacterCount(_ count: Int?) {
+        countLabel.stringValue = count.map(TextStatistics.displayText(for:)) ?? ""
+        countLabel.toolTip = count.map {
+            "全文共 \(TextStatistics.grouped($0)) 个字符（含空格与换行，按 UTF-16 计）"
+        }
+        needsLayout = true
+    }
+
+    /// 无头核对用
+    func countSummary() -> String {
+        "\(countLabel.stringValue.isEmpty ? "(空)" : countLabel.stringValue)"
+            + " · frame=\(NSStringFromRect(countLabel.frame))"
+    }
+
     func update(document: EditorDocument?) {
         guard let doc = document else {
             pathLabel.stringValue = ""
@@ -103,6 +121,7 @@ final class StatusBarView: NSView {
             syntaxButton.title = ""
             readOnlyLabel.stringValue = ""
             messageLabel.stringValue = ""
+            countLabel.stringValue = ""
             externalNotice = nil
             needsLayout = true
             return
@@ -173,16 +192,26 @@ final class StatusBarView: NSView {
         x += pathWidth + 12
 
         messageLabel.sizeToFit()
-        // 右侧预留：只读提示 + LF + 编码 + 语法 + 行列 + 自动换行（多一个开关就多 82pt）
+        // 右侧预留：只读提示 + LF + 编码 + 语法 + 行列 + 字数 + 自动换行
         messageLabel.frame = NSRect(x: x, y: y,
-                                    width: max(0, bounds.width - x - 490), height: h)
+                                    width: max(0, bounds.width - x - 570), height: h)
 
         var right: CGFloat = bounds.width - 10
-        // 自动换行放最右端（用户要的「右下角展示」）；「行/列」往左让一位
+        // 自动换行放最右端（用户要的「右下角展示」）；字数统计在它左侧
         wrapButton.sizeToFit()
         let wrapW = max(74, wrapButton.frame.width + 10)
         wrapButton.frame = NSRect(x: right - wrapW, y: y - 2, width: wrapW, height: h + 4)
         right -= wrapW + 8
+
+        if !countLabel.stringValue.isEmpty {
+            countLabel.sizeToFit()
+            // 7 位数（54,321,098 字符）也别被截：按实际文字宽度 + 8
+            let countW = max(64, countLabel.frame.width + 8)
+            countLabel.frame = NSRect(x: right - countW, y: y, width: countW, height: h)
+            right -= countW + 6
+        } else {
+            countLabel.frame = .zero
+        }
 
         positionLabel.sizeToFit()
         let posWidth = max(90, positionLabel.frame.width)

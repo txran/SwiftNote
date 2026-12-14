@@ -119,6 +119,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func onDocumentStateChanged() {
         refreshTabs()
+        // 键入/撤销/格式化都会发这条通知；计数是 O(1) 的，跟着刷新即可
+        refreshCharacterCount()
     }
 
     @objc private func onCursorMoved(_ note: Notification) {
@@ -238,6 +240,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             statusBar.setExternalNotice("磁盘文件已被外部修改 · 当前为本地版本，保存将覆盖磁盘")
         } else {
             statusBar.setExternalNotice(nil)
+        }
+        refreshCharacterCount()
+    }
+
+    /// 右下角全文字符数。
+    /// TextKit 路径取 `textStorage.length`（O(1)，每次键入都要算）；
+    /// 只读面板内容就是 `doc.cachedText` 且不可编辑，直接用文档缓存的长度，
+    /// 不必为了数一遍 54MB 字符去转码。
+    private func refreshCharacterCount() {
+        guard let doc = store.activeDocument else {
+            statusBar.updateCharacterCount(nil)
+            return
+        }
+        if !doc.prefersPlainText, let editor = store.editors[doc.id] {
+            statusBar.updateCharacterCount(editor.characterCount)
+        } else {
+            statusBar.updateCharacterCount(doc.cachedCharacterCount)
         }
     }
 
@@ -457,6 +476,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak compare] in
                         AppLogger.info("COMPARE 模拟编辑第 \(line) 行")
                         compare?.simulateEditLeft(line: line, text: edit)
+                    }
+                }
+            }
+        }
+        // 右下角字数统计：SWIFTNOTE_COUNT_DEBUG=1（打印初值，再插入/撤销各一次核对跟随）
+        if env["SWIFTNOTE_COUNT_DEBUG"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self else { return }
+                AppLogger.info("COUNT 初始：\(self.statusBar.countSummary())")
+                guard let editor = self.mountedEditor else {
+                    AppLogger.info("COUNT 只读面板（不可编辑）：\(self.statusBar.countSummary())")
+                    return
+                }
+                let end = editor.textView.textStorage?.length ?? 0
+                editor.textView.insertText("字", replacementRange: NSRange(location: end, length: 0))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    guard let self else { return }
+                    AppLogger.info("COUNT 插入后：\(self.statusBar.countSummary())")
+                    // 删回原样：不能直接调 undoManager.undo()——编辑段还没收口，
+                    // 会撞上「too many nested undo groups」（撤销路径另有钩子覆盖）
+                    editor.textView.insertText("", replacementRange: NSRange(location: end, length: 1))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                        AppLogger.info("COUNT 删除后：\(self?.statusBar.countSummary() ?? "nil")")
                     }
                 }
             }
